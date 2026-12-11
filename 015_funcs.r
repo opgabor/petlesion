@@ -2,7 +2,7 @@ require(gplots)
 require(RColorBrewer)
 library("grDevices")
 #install.packages("randomcoloR")
-library("randomcoloR")
+#library("randomcoloR")
 library(corrplot)
 
 ############################################################################################################
@@ -20,7 +20,7 @@ library("poolr")
 #csak vector data adhato at neki
 #https://cran.r-project.org/web/packages/poolr/poolr.pdf
 #fisherM <- function(p,r){fisher(p)$p}
-fisherM <- function(p,r){fisher(p, adjust = "generalized", R = mvnconv(r))$p}
+fisherM <- function(p,r){fisher(p, adjust = "generalized", R = mvnconv(r))$p} 
 #fisherM <- function(p,r){fisher(p, adjust = "nyholt", R = mvnconv(r, target = "p", cov2cor = TRUE))$p}
 
 #kezzel szamolt Brown's modszer
@@ -328,20 +328,41 @@ fun_calc2_fisherM_of_pvalues <- function(segmMethodNames,dat)   #,radiomicsGroup
     #korrelacios matrix gyartasa a fisher modszerhez, mert a kulonbozo parameterek nem fuggetlenek egymastol
     r<-cor(t(dat))
 
-    data = -log10( apply(dat,2,fisherM,r) )                 #apply() masodik parametere = 2, mert a dfresAll oszlopaibol(=alg-ok, osszesen 11db) csinal vektort es arra alkalmazza
+    #data = -log10(apply(dat,2,fisherM,r))      #apply() masodik parametere = 2, mert a dfresAll oszlopaibol(=alg-ok, osszesen 11db) csinal vektort es arra alkalmazza
+    data = apply(dat,2,fisherM,r)      #apply() masodik parametere = 2, mert a dfresAll oszlopaibol(=alg-ok, osszesen 11db) csinal vektort es arra alkalmazza
+    data = -log10( pmax(data, 1e-300) )  #log10(0)=inf kivedese
 
-    #X11()
+    plot_fun <- function(data) {
+        par(mar=c(12,5,4,2))  #margins  bottom, left, top, right respectively.
+        bp=barplot(data,names.arg = rep("", length(data)),xlab="algorithms",ylab="negative logarithm of Brown combined p-values",cex.axis=1.5, cex.names=1.5,cex.lab=2)  #names.arg=names(data)
+        text(x = bp, 
+         y = par("usr")[3] - 0.08 * diff(par("usr")[3:4]),  # kicsit a tengely alá
+         labels = names(data), 
+         srt = 45,    # 45 fok
+         adj = 1,     # igazítás
+         cex = 1.5,
+         xpd = TRUE)  # kilógást engedi       
+    }
+    
     dn=paste0("./figurak/",prefix,"_bw_",bw,"_histogram_of_minusLogFisherPValues_of_man_and_algi/")
     dir.create(dn)
     fn=paste0("fisher_combined_pavlues_vs_algi","_")
     png(file=paste0(dn,fn,".png"),width=1000,height=1000)
-    par(mar=c(5,5,4,4))  #margins  bottom, left, top, right respectively.
-    barplot(data,names.arg=names(data),xlab="algorithms",ylab="negative logarithm of Fisher combined p-values",cex.axis=1.5, cex.names=1.0,cex.lab=2)
+    plot_fun(data)
     dev.off()
 
+    #notebook-ba is rajzol
+    plot_fun(data)
+    
     cairo_ps(file=paste0(dn,fn,".eps")) #,width=1000,height=1000
     par(mar=c(5,5,4,4))  #margins  bottom, left, top, right respectively.
-    barplot(data,names.arg=names(data),xlab="algorithms",ylab="Fisher combined p-values",cex.axis=1.0, cex.names=1.0,cex.lab=1,las=2)
+    #barplot(data,names.arg=names(data),xlab="algorithms",ylab="negative logarithm of Fisher combined p-values",cex.axis=1.5, cex.names=1.0,cex.lab=1.5,las=2) #,las=2 <- forgat
+    b <- barplot(data, yaxt='n', xaxt='n') #, main='diagram cim', letiltja az x tengely feliratot xaxt='n'
+    mtext(names(data), 1, .5, at=b, las=2, cex=.7) #felteszi az x tengelyre a kategoria neveket 90 fokkal elforgatva (las=2)
+    axis(2, labels=F) #feltesz egy ures y tengelyt
+    mtext(axTicks(2), 2, .75, at=axTicks(2), las=2)  # felteszi az y tengely tick ertkeket, 2. par.: 1=bottom, 2=left, 3=top, 4=right
+    mtext('negative logarithm of Brown combined p-values', 2, 2) #y tengely felirat
+    mtext('algorithms', 1, 3) #x tengely felirat
     dev.off()    
     
     write.csv(t(round(data,2)),file=paste0(dn,fn,".csv") )
